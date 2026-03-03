@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Greenwood County, SC — HIFLD Infrastructure Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #0b0f19;
+    --panel: rgba(11, 15, 25, 0.94);
+    --border: rgba(255,255,255,0.07);
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --dim: #475569;
+    --accent: #3b82f6;
+  }
+
+  body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; }
+  #map { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 1; }
+
+  /* ===== HEADER ===== */
+  .header {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 1000;
+    background: var(--panel); backdrop-filter: blur(20px); border: 1px solid var(--border);
+    border-radius: 12px; padding: 8px 24px; display: flex; align-items: center; gap: 12px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  }
+  .header h1 { font-size: 15px; font-weight: 700; color: #fff; white-space: nowrap; letter-spacing: 0.5px; }
+  .badge { font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 600;
+    padding: 3px 7px; border-radius: 5px; white-space: nowrap; }
+  .badge-blue { background: rgba(59,130,246,0.15); color: #60a5fa; border: 1px solid rgba(59,130,246,0.25); }
+  .badge-amber { background: rgba(245,158,11,0.15); color: #fbbf24; border: 1px solid rgba(245,158,11,0.25); }
+  .badge-green { background: rgba(34,197,94,0.15); color: #4ade80; border: 1px solid rgba(34,197,94,0.25); }
+
+  /* ===== LEFT PANEL (Layer Control) ===== */
+  .layer-panel {
+    position: absolute; top: 64px; left: 12px; z-index: 1000; width: 290px;
+    background: var(--panel); backdrop-filter: blur(20px); border: 1px solid var(--border);
+    border-radius: 12px; box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    max-height: calc(100vh - 100px); display: flex; flex-direction: column;
+  }
+  .panel-header {
+    padding: 14px 16px 10px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .panel-header h2 { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); }
+  .panel-collapse-btn {
+    background: none; border: 1px solid var(--border); border-radius: 6px;
+    color: var(--muted); font-size: 14px; cursor: pointer; padding: 2px 8px;
+    font-family: 'JetBrains Mono', monospace; transition: all 0.2s;
+  }
+  .panel-collapse-btn:hover { color: #fff; border-color: rgba(255,255,255,0.2); }
+
+  .panel-body { overflow-y: auto; padding: 8px 0; flex: 1; scrollbar-width: thin; scrollbar-color: #1e293b transparent; }
+  .panel-body::-webkit-scrollbar { width: 4px; }
+  .panel-body::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 2px; }
+
+  /* Category Groups */
+  .cat-group { border-bottom: 1px solid var(--border); }
+  .cat-group:last-child { border-bottom: none; }
+  .cat-header {
+    display: flex; align-items: center; gap: 8px; padding: 10px 14px; cursor: pointer;
+    transition: background 0.15s; user-select: none;
+  }
+  .cat-header:hover { background: rgba(255,255,255,0.03); }
+  .cat-chevron { font-size: 10px; color: var(--dim); transition: transform 0.2s; width: 14px; text-align: center; }
+  .cat-chevron.open { transform: rotate(90deg); }
+  .cat-icon { font-size: 14px; }
+  .cat-name { font-size: 12px; font-weight: 600; color: #cbd5e1; flex: 1; }
+  .cat-count { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--dim); }
+  .cat-master-toggle { width: 14px; height: 14px; accent-color: var(--accent); cursor: pointer; }
+
+  .cat-layers { display: none; padding: 0 14px 8px 36px; }
+  .cat-layers.open { display: block; }
+
+  .layer-item {
+    display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer;
+  }
+  .layer-item:hover .layer-name { color: #fff; }
+  .layer-cb { width: 13px; height: 13px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+  .layer-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .layer-name { font-size: 11px; color: #94a3b8; flex: 1; transition: color 0.15s; }
+  .layer-badge { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--dim);
+    background: rgba(255,255,255,0.04); padding: 1px 5px; border-radius: 3px; }
+
+  /* Basemap selector */
+  .basemap-row { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; gap: 4px; }
+  .bm-btn {
+    flex: 1; padding: 5px 0; font-size: 10px; font-weight: 600; font-family: 'DM Sans', sans-serif;
+    color: var(--dim); background: transparent; border: 1px solid transparent; border-radius: 6px;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .bm-btn.active { background: #1e293b; color: #e2e8f0; border-color: var(--border); }
+  .bm-btn:hover:not(.active) { color: #94a3b8; }
+
+  /* ===== RIGHT PANEL (Tools) ===== */
+  .tools-panel {
+    position: absolute; top: 64px; right: 12px; z-index: 1000; width: 260px;
+    background: var(--panel); backdrop-filter: blur(20px); border: 1px solid var(--border);
+    border-radius: 12px; box-shadow: 0 8px 32px rgba(0,0,0,0.5); padding: 14px;
+  }
+  .tools-panel h2 { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); margin-bottom: 12px; }
+
+  .tool-section { margin-bottom: 14px; }
+  .tool-section-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin-bottom: 8px; }
+
+  .tool-btn {
+    display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px;
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 8px;
+    color: #cbd5e1; font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500;
+    cursor: pointer; transition: all 0.2s; margin-bottom: 6px;
+  }
+  .tool-btn:hover { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.12); color: #fff; }
+  .tool-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .tool-btn .icon { font-size: 14px; }
+
+  .tool-btn-primary {
+    background: rgba(59,130,246,0.12); border-color: rgba(59,130,246,0.25); color: #60a5fa;
+  }
+  .tool-btn-primary:hover { background: rgba(59,130,246,0.2); color: #93c5fd; }
+
+  .tool-btn-danger { background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.2); color: #f87171; }
+  .tool-btn-danger:hover { background: rgba(239,68,68,0.18); }
+
+  .tool-btn-success { background: rgba(34,197,94,0.1); border-color: rgba(34,197,94,0.2); color: #4ade80; }
+  .tool-btn-success:hover { background: rgba(34,197,94,0.18); }
+
+  .export-info {
+    font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--dim);
+    background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px; margin-top: 8px; line-height: 1.6;
+  }
+
+  /* AOI info */
+  .aoi-info {
+    font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #94a3b8;
+    background: rgba(59,130,246,0.06); border: 1px solid rgba(59,130,246,0.15);
+    border-radius: 6px; padding: 8px; margin-top: 8px; line-height: 1.6; display: none;
+  }
+  .aoi-info.visible { display: block; }
+
+  /* ===== STATUS BAR ===== */
+  .status-bar {
+    position: absolute; bottom: 12px; left: 12px; z-index: 1000;
+    background: var(--panel); backdrop-filter: blur(20px); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 14px; display: flex; align-items: center; gap: 14px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4); font-family: 'JetBrains Mono', monospace;
+  }
+  .st-item { display: flex; align-items: center; gap: 5px; }
+  .st-label { font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; color: var(--dim); }
+  .st-val { font-size: 11px; color: #94a3b8; }
+  .st-div { width: 1px; height: 16px; background: var(--border); }
+
+  /* ===== LOADING ===== */
+  .loading-overlay {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(11,15,25,0.96);
+    z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    transition: opacity 0.6s;
+  }
+  .loading-overlay.hidden { opacity: 0; pointer-events: none; }
+  .spinner { width: 44px; height: 44px; border: 3px solid rgba(59,130,246,0.12); border-top-color: #3b82f6;
+    border-radius: 50%; animation: spin 0.7s linear infinite; margin-bottom: 16px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .load-text { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .load-detail { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #374151; margin-top: 6px; }
+  .load-progress { width: 200px; height: 3px; background: #1e293b; border-radius: 2px; margin-top: 12px; overflow: hidden; }
+  .load-progress-bar { height: 100%; background: #3b82f6; border-radius: 2px; transition: width 0.3s; width: 0%; }
+
+  /* ===== TOAST ===== */
+  .toast {
+    position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%); z-index: 1500;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 20px; font-size: 13px; font-weight: 500; color: #4ade80;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4); opacity: 0; transition: opacity 0.3s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+
+  /* ===== POPUPS ===== */
+  .leaflet-popup-content-wrapper { background: rgba(15,23,42,0.96) !important; color: var(--text) !important;
+    border-radius: 10px !important; border: 1px solid rgba(255,255,255,0.1) !important;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5) !important; }
+  .leaflet-popup-tip { background: rgba(15,23,42,0.96) !important; }
+  .leaflet-popup-content { font-family: 'DM Sans', sans-serif !important; font-size: 12px !important; line-height: 1.5 !important; max-width: 320px; }
+  .popup-title { font-weight: 700; font-size: 14px; color: #fff; margin-bottom: 6px; }
+  .popup-grid { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+  .popup-key { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--dim); font-weight: 600; text-transform: uppercase; }
+  .popup-val { font-size: 11px; color: #cbd5e1; }
+  .popup-tag { display: inline-block; font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 600;
+    padding: 2px 6px; border-radius: 4px; margin-top: 6px; }
+
+  /* Leaflet overrides */
+  .leaflet-control-zoom a { background: rgba(11,15,25,0.9) !important; color: #94a3b8 !important; border-color: var(--border) !important; }
+  .leaflet-control-zoom a:hover { background: #1e293b !important; color: #fff !important; }
+  .leaflet-control-attribution { background: rgba(11,15,25,0.8) !important; color: var(--dim) !important; font-size: 9px !important; }
+  .leaflet-control-attribution a { color: var(--muted) !important; }
+  .leaflet-draw-toolbar a { background-color: rgba(11,15,25,0.9) !important; border-color: var(--border) !important; }
+
+  /* Collapsed state */
+  .layer-panel.collapsed { width: auto; }
+  .layer-panel.collapsed .panel-body, .layer-panel.collapsed .basemap-row { display: none; }
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<!-- HEADER -->
+<div class="header">
+  <h1>GREENWOOD COUNTY, SC</h1>
+  <span class="badge badge-blue">HIFLD</span>
+  <span class="badge badge-amber">FIPS 45047</span>
+  <span class="badge badge-green" id="featureBadge">0 features</span>
+</div>
+
+<!-- LEFT: LAYER PANEL -->
+<div class="layer-panel" id="layerPanel">
+  <div class="panel-header">
+    <h2>Data Layers</h2>
+    <button class="panel-collapse-btn" onclick="togglePanel()" id="collapseBtn">◀</button>
+  </div>
+  <div class="basemap-row">
+    <button class="bm-btn active" onclick="setBase('dark')" id="bm-dark">Dark</button>
+    <button class="bm-btn" onclick="setBase('streets')" id="bm-streets">Streets</button>
+    <button class="bm-btn" onclick="setBase('topo')" id="bm-topo">Topo</button>
+    <button class="bm-btn" onclick="setBase('satellite')" id="bm-satellite">Satellite</button>
+  </div>
+  <div class="panel-body" id="layerList">
+    <!-- Populated by JS -->
+  </div>
+</div>
+
+<!-- RIGHT: TOOLS PANEL -->
+<div class="tools-panel" id="toolsPanel">
+  <h2>AOI & Export Tools</h2>
+
+  <div class="tool-section">
+    <div class="tool-section-title">Area of Interest</div>
+    <button class="tool-btn tool-btn-primary" onclick="startDrawRect()" id="btnDrawRect">
+      <span class="icon">▢</span> Draw Bounding Box
+    </button>
+    <button class="tool-btn tool-btn-primary" onclick="startDrawPoly()" id="btnDrawPoly">
+      <span class="icon">⬠</span> Draw Polygon AOI
+    </button>
+    <button class="tool-btn tool-btn-danger" onclick="clearAOI()" id="btnClearAOI" disabled>
+      <span class="icon">✕</span> Clear AOI
+    </button>
+    <div class="aoi-info" id="aoiInfo"></div>
+  </div>
+
+  <div class="tool-section">
+    <div class="tool-section-title">Export Visible Data</div>
+    <button class="tool-btn tool-btn-success" onclick="exportGeoJSON(false)" id="btnExportAll">
+      <span class="icon">📦</span> Export All Visible → GeoJSON
+    </button>
+    <button class="tool-btn tool-btn-success" onclick="exportGeoJSON(true)" id="btnExportAOI" disabled>
+      <span class="icon">✂️</span> Export AOI Clip → GeoJSON
+    </button>
+    <button class="tool-btn" onclick="exportGeoPackage()" id="btnExportGPKG">
+      <span class="icon">🗺️</span> Export AOI → KML
+    </button>
+    <div class="export-info">
+      GeoJSON files load directly into QGIS<br>
+      via Layer → Add Layer → Add Vector Layer<br>
+      CRS: EPSG:4326 (WGS84)
+    </div>
+  </div>
+
+  <div class="tool-section">
+    <div class="tool-section-title">Data Source</div>
+    <div class="export-info">
+      HIFLD Open (DHS/CISA)<br>
+      NASA NCCS ArcGIS REST Services<br>
+      + OpenStreetMap Overpass API<br>
+      <span style="color:#f59e0b">⚠ Queried live on each load</span>
+    </div>
+  </div>
+</div>
+
+<!-- STATUS BAR -->
+<div class="status-bar">
+  <div class="st-item"><span class="st-label">Lat</span><span class="st-val" id="sLat">34.1560</span></div>
+  <div class="st-div"></div>
+  <div class="st-item"><span class="st-label">Lon</span><span class="st-val" id="sLon">-82.128</span></div>
+  <div class="st-div"></div>
+  <div class="st-item"><span class="st-label">Zoom</span><span class="st-val" id="sZoom">11</span></div>
+  <div class="st-div"></div>
+  <div class="st-item"><span class="st-label">Layers</span><span class="st-val" id="sLayers">0</span></div>
+  <div class="st-div"></div>
+  <div class="st-item"><span class="st-label">Features</span><span class="st-val" id="sFeatures">0</span></div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<!-- LOADING -->
+<div class="loading-overlay" id="loading">
+  <div class="spinner"></div>
+  <div class="load-text" id="loadText">Initializing HIFLD Map...</div>
+  <div class="load-detail" id="loadDetail">Greenwood County, SC</div>
+  <div class="load-progress"><div class="load-progress-bar" id="loadBar"></div></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+<script>
+// ============================================================
+// CONFIGURATION
+// ============================================================
+const CENTER = [34.156, -82.128];
+const BBOX = { s: 33.945, n: 34.345, w: -82.395, e: -81.855 };
+const OP_BBOX = `${BBOX.s},${BBOX.w},${BBOX.n},${BBOX.e}`;
+const OVERPASS = 'https://overpass-api.de/api/interpreter';
+const HIFLD_BASE = 'https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open';
+
+// State
+let totalFeatures = 0;
+let activeLayers = 0;
+let currentAOI = null; // GeoJSON polygon of drawn AOI
+let drawnItems = new L.FeatureGroup();
+
+// All feature data stored for export
+const featureStore = {}; // layerId -> GeoJSON FeatureCollection
+
+// ============================================================
+// HIFLD LAYER DEFINITIONS
+// Organized by HIFLD categorical service + layer index
+// ============================================================
+const LAYER_CATALOG = {
+  // ---- OSM LAYERS (via Overpass) ----
+  osm_boundary: {
+    category: 'Boundaries',
+    name: 'County Boundary',
+    color: '#f59e0b',
+    icon: '🔶',
+    source: 'osm',
+    type: 'polygon'
+  },
+  osm_highways: {
+    category: 'Transportation',
+    name: 'Highways (Interstate/US)',
+    color: '#ef4444',
+    icon: '🛣️',
+    source: 'osm',
+    type: 'line'
+  },
+  osm_roads: {
+    category: 'Transportation',
+    name: 'Major Roads (State/County)',
+    color: '#fb923c',
+    icon: '🛤️',
+    source: 'osm',
+    type: 'line'
+  },
+  osm_water: {
+    category: 'Water Features',
+    name: 'Lakes & Reservoirs',
+    color: '#38bdf8',
+    icon: '💧',
+    source: 'osm',
+    type: 'polygon'
+  },
+  osm_waterways: {
+    category: 'Water Features',
+    name: 'Rivers & Streams',
+    color: '#0ea5e9',
+    icon: '🌊',
+    source: 'osm',
+    type: 'line'
+  },
+  osm_places: {
+    category: 'Boundaries',
+    name: 'Towns & Places',
+    color: '#34d399',
+    icon: '📍',
+    source: 'osm',
+    type: 'point'
+  },
+
+  // ---- HIFLD: PUBLIC HEALTH ----
+  hifld_hospitals: {
+    category: 'Public Health',
+    name: 'Hospitals',
+    color: '#ef4444',
+    icon: '🏥',
+    source: 'hifld',
+    service: 'public_health',
+    layerIndex: 0,
+    type: 'point'
+  },
+  hifld_nursing: {
+    category: 'Public Health',
+    name: 'Nursing Homes',
+    color: '#f87171',
+    icon: '🏘️',
+    source: 'hifld',
+    service: 'public_health',
+    layerIndex: 1,
+    type: 'point'
+  },
+  hifld_pharmacies: {
+    category: 'Public Health',
+    name: 'Pharmacies',
+    color: '#fb7185',
+    icon: '💊',
+    source: 'hifld',
+    service: 'public_health',
+    layerIndex: 2,
+    type: 'point'
+  },
+  hifld_urgentcare: {
+    category: 'Public Health',
+    name: 'Urgent Care Facilities',
+    color: '#f43f5e',
+    icon: '🚑',
+    source: 'hifld',
+    service: 'public_health',
+    layerIndex: 4,
+    type: 'point'
+  },
+
+  // ---- HIFLD: EMERGENCY SERVICES ----
+  hifld_fire: {
+    category: 'Emergency Services',
+    name: 'Fire Stations',
+    color: '#f97316',
+    icon: '🚒',
+    source: 'hifld',
+    service: 'emergency_services',
+    layerIndex: 2,
+    type: 'point'
+  },
+  hifld_ems: {
+    category: 'Emergency Services',
+    name: 'EMS Stations',
+    color: '#fb923c',
+    icon: '🚐',
+    source: 'hifld',
+    service: 'emergency_services',
+    layerIndex: 1,
+    type: 'point'
+  },
+  hifld_psap: {
+    category: 'Emergency Services',
+    name: 'PSAP 911 Centers',
+    color: '#fbbf24',
+    icon: '📞',
+    source: 'hifld',
+    service: 'emergency_services',
+    layerIndex: 8,
+    type: 'point'
+  },
+
+  // ---- HIFLD: ENERGY ----
+  hifld_powerplants: {
+    category: 'Energy',
+    name: 'Power Plants',
+    color: '#eab308',
+    icon: '⚡',
+    source: 'hifld',
+    service: 'energy',
+    layerIndex: 6,
+    type: 'point'
+  },
+  hifld_substations: {
+    category: 'Energy',
+    name: 'Electric Substations',
+    color: '#facc15',
+    icon: '🔌',
+    source: 'hifld',
+    service: 'energy',
+    layerIndex: 36,
+    type: 'point'
+  },
+  hifld_powerlines: {
+    category: 'Energy',
+    name: 'Power Transmission Lines',
+    color: '#fde047',
+    icon: '🔗',
+    source: 'hifld',
+    service: 'energy',
+    layerIndex: 4,
+    type: 'line'
+  },
+
+  // ---- HIFLD: EDUCATION ----
+  hifld_schools: {
+    category: 'Education',
+    name: 'Public Schools',
+    color: '#8b5cf6',
+    icon: '🏫',
+    source: 'hifld',
+    service: 'education',
+    layerIndex: 1,
+    type: 'point'
+  },
+  hifld_private_schools: {
+    category: 'Education',
+    name: 'Private Schools',
+    color: '#a78bfa',
+    icon: '🎓',
+    source: 'hifld',
+    service: 'education',
+    layerIndex: 0,
+    type: 'point'
+  },
+  hifld_colleges: {
+    category: 'Education',
+    name: 'Colleges / Universities',
+    color: '#c4b5fd',
+    icon: '🏛️',
+    source: 'hifld',
+    service: 'education',
+    layerIndex: 2,
+    type: 'point'
+  },
+
+  // ---- HIFLD: COMMUNICATIONS ----
+  hifld_cell_towers: {
+    category: 'Communications',
+    name: 'Cellular Towers',
+    color: '#06b6d4',
+    icon: '📡',
+    source: 'hifld',
+    service: 'communications',
+    layerIndex: 5,
+    type: 'point'
+  },
+  hifld_fm_towers: {
+    category: 'Communications',
+    name: 'FM Broadcast Towers',
+    color: '#22d3ee',
+    icon: '📻',
+    source: 'hifld',
+    service: 'communications',
+    layerIndex: 6,
+    type: 'point'
+  },
+
+  // ---- HIFLD: GOVERNMENT ----
+  hifld_gov: {
+    category: 'Government',
+    name: 'Federal / State Buildings',
+    color: '#6366f1',
+    icon: '🏛️',
+    source: 'hifld',
+    service: 'government',
+    layerIndex: 3,
+    type: 'point'
+  },
+  hifld_post_offices: {
+    category: 'Government',
+    name: 'USPS Post Offices',
+    color: '#818cf8',
+    icon: '📮',
+    source: 'hifld',
+    service: 'government',
+    layerIndex: 10,
+    type: 'point'
+  },
+
+  // ---- HIFLD: LAW ENFORCEMENT ----
+  hifld_police: {
+    category: 'Law Enforcement',
+    name: 'Local Law Enforcement',
+    color: '#3b82f6',
+    icon: '🚔',
+    source: 'hifld',
+    service: 'law_enforcement',
+    layerIndex: 1,
+    type: 'point'
+  },
+  hifld_prisons: {
+    category: 'Law Enforcement',
+    name: 'Prisons & Jails',
+    color: '#60a5fa',
+    icon: '🔒',
+    source: 'hifld',
+    service: 'law_enforcement',
+    layerIndex: 2,
+    type: 'point'
+  },
+
+  // ---- HIFLD: TRANSPORTATION ----
+  hifld_bridges: {
+    category: 'Transportation (HIFLD)',
+    name: 'Bridges',
+    color: '#78716c',
+    icon: '🌉',
+    source: 'hifld',
+    service: 'transportation_ground',
+    layerIndex: 0,
+    type: 'point'
+  },
+
+  // ---- HIFLD: WATER SUPPLY ----
+  hifld_dams: {
+    category: 'Water Supply',
+    name: 'Dams',
+    color: '#0891b2',
+    icon: '🚧',
+    source: 'hifld',
+    service: 'water_supply',
+    layerIndex: 0,
+    type: 'point'
+  },
+  hifld_wastewater: {
+    category: 'Water Supply',
+    name: 'Wastewater Treatment',
+    color: '#0e7490',
+    icon: '🔄',
+    source: 'hifld',
+    service: 'water_supply',
+    layerIndex: 2,
+    type: 'point'
+  },
+};
+
+// ============================================================
+// MAP INIT
+// ============================================================
+const map = L.map('map', { center: CENTER, zoom: 11, zoomControl: true, maxZoom: 18, minZoom: 9 });
+
+const basemaps = {
+  dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© OpenStreetMap © CARTO', maxZoom: 19 }),
+  streets: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap', maxZoom: 19 }),
+  topo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenTopoMap', maxZoom: 17 }),
+  satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: '© Esri', maxZoom: 18 })
+};
+let activeBase = 'dark';
+basemaps.dark.addTo(map);
+
+function setBase(name) {
+  map.removeLayer(basemaps[activeBase]);
+  basemaps[name].addTo(map);
+  activeBase = name;
+  document.querySelectorAll('.bm-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('bm-' + name).classList.add('active');
+}
+
+// Add drawn items layer
+drawnItems.addTo(map);
+
+// ============================================================
+// LEAFLET.DRAW SETUP
+// ============================================================
+const drawControl = new L.Control.Draw({
+  position: 'topright',
+  draw: { polyline: false, circle: false, circlemarker: false, marker: false,
+    polygon: { allowIntersection: false, shapeOptions: { color: '#3b82f6', weight: 2, fillOpacity: 0.1 } },
+    rectangle: { shapeOptions: { color: '#3b82f6', weight: 2, fillOpacity: 0.1 } }
+  },
+  edit: { featureGroup: drawnItems, remove: true }
+});
+// We'll trigger draw programmatically, not via default toolbar
+// map.addControl(drawControl);
+
+let drawHandler = null;
+
+function startDrawRect() {
+  clearAOI();
+  drawHandler = new L.Draw.Rectangle(map, { shapeOptions: { color: '#3b82f6', weight: 2, fillOpacity: 0.08, dashArray: '6,4' } });
+  drawHandler.enable();
+  showToast('Click & drag to draw bounding box');
+}
+
+function startDrawPoly() {
+  clearAOI();
+  drawHandler = new L.Draw.Polygon(map, { allowIntersection: false, shapeOptions: { color: '#3b82f6', weight: 2, fillOpacity: 0.08, dashArray: '6,4' } });
+  drawHandler.enable();
+  showToast('Click to place vertices, double-click to finish');
+}
+
+map.on(L.Draw.Event.CREATED, function(e) {
+  drawnItems.addLayer(e.layer);
+  currentAOI = e.layer.toGeoJSON();
+  document.getElementById('btnClearAOI').disabled = false;
+  document.getElementById('btnExportAOI').disabled = false;
+
+  // Show AOI info
+  const bounds = e.layer.getBounds();
+  const info = document.getElementById('aoiInfo');
+  info.classList.add('visible');
+  info.innerHTML = `<strong style="color:#60a5fa">AOI Active</strong><br>` +
+    `N: ${bounds.getNorth().toFixed(4)}<br>` +
+    `S: ${bounds.getSouth().toFixed(4)}<br>` +
+    `W: ${bounds.getWest().toFixed(4)}<br>` +
+    `E: ${bounds.getEast().toFixed(4)}`;
+
+  showToast('AOI drawn — use Export buttons to extract data');
+});
+
+function clearAOI() {
+  drawnItems.clearLayers();
+  currentAOI = null;
+  document.getElementById('btnClearAOI').disabled = true;
+  document.getElementById('btnExportAOI').disabled = true;
+  document.getElementById('aoiInfo').classList.remove('visible');
+}
+
+// ============================================================
+// LAYER MANAGEMENT
+// ============================================================
+const layerGroups = {}; // layerId -> L.LayerGroup
+const layerEnabled = {}; // layerId -> boolean
+
+// Build layer groups and UI
+function buildLayerUI() {
+  const categories = {};
+  for (const [id, def] of Object.entries(LAYER_CATALOG)) {
+    if (!categories[def.category]) categories[def.category] = [];
+    categories[def.category].push({ id, ...def });
+  }
+
+  const container = document.getElementById('layerList');
+  container.innerHTML = '';
+
+  for (const [catName, items] of Object.entries(categories)) {
+    const group = document.createElement('div');
+    group.className = 'cat-group';
+
+    const header = document.createElement('div');
+    header.className = 'cat-header';
+    header.innerHTML = `
+      <span class="cat-chevron" id="chev-${catName.replace(/\s/g,'')}">▶</span>
+      <span class="cat-icon">${items[0].icon}</span>
+      <span class="cat-name">${catName}</span>
+      <span class="cat-count" id="count-${catName.replace(/\s/g,'')}">(0)</span>
+      <input type="checkbox" class="cat-master-toggle" checked data-cat="${catName}" onchange="toggleCategory('${catName}', this.checked)">
+    `;
+    header.addEventListener('click', (e) => {
+      if (e.target.type === 'checkbox') return;
+      const body = group.querySelector('.cat-layers');
+      const chev = document.getElementById('chev-' + catName.replace(/\s/g, ''));
+      body.classList.toggle('open');
+      chev.classList.toggle('open');
+    });
+
+    const body = document.createElement('div');
+    body.className = 'cat-layers';
+
+    for (const item of items) {
+      layerGroups[item.id] = L.layerGroup().addTo(map);
+      layerEnabled[item.id] = true;
+      featureStore[item.id] = { type: 'FeatureCollection', features: [] };
+
+      const row = document.createElement('label');
+      row.className = 'layer-item';
+      row.innerHTML = `
+        <input type="checkbox" class="layer-cb" checked data-layer="${item.id}" onchange="toggleSingleLayer('${item.id}', this.checked)">
+        <span class="layer-dot" style="background:${item.color}"></span>
+        <span class="layer-name">${item.name}</span>
+        <span class="layer-badge" id="lb-${item.id}">0</span>
+      `;
+      body.appendChild(row);
+    }
+
+    group.appendChild(header);
+    group.appendChild(body);
+    container.appendChild(group);
+  }
+}
+
+function toggleSingleLayer(id, visible) {
+  layerEnabled[id] = visible;
+  if (visible) map.addLayer(layerGroups[id]); else map.removeLayer(layerGroups[id]);
+  updateStats();
+}
+
+function toggleCategory(cat, visible) {
+  for (const [id, def] of Object.entries(LAYER_CATALOG)) {
+    if (def.category === cat) {
+      layerEnabled[id] = visible;
+      if (visible) map.addLayer(layerGroups[id]); else map.removeLayer(layerGroups[id]);
+      const cb = document.querySelector(`input[data-layer="${id}"]`);
+      if (cb) cb.checked = visible;
+    }
+  }
+  updateStats();
+}
+
+function togglePanel() {
+  const panel = document.getElementById('layerPanel');
+  panel.classList.toggle('collapsed');
+  document.getElementById('collapseBtn').textContent = panel.classList.contains('collapsed') ? '▶' : '◀';
+}
+
+// ============================================================
+// STATUS / UI HELPERS
+// ============================================================
+map.on('mousemove', e => {
+  document.getElementById('sLat').textContent = e.latlng.lat.toFixed(4);
+  document.getElementById('sLon').textContent = e.latlng.lng.toFixed(4);
+});
+map.on('zoomend', () => document.getElementById('sZoom').textContent = map.getZoom());
+
+function updateStats() {
+  let fCount = 0, lCount = 0;
+  for (const [id, fc] of Object.entries(featureStore)) {
+    if (layerEnabled[id]) { fCount += fc.features.length; lCount++; }
+  }
+  document.getElementById('sFeatures').textContent = fCount.toLocaleString();
+  document.getElementById('sLayers').textContent = lCount;
+  document.getElementById('featureBadge').textContent = fCount.toLocaleString() + ' features';
+}
+
+function updateLayerCount(id, count) {
+  const el = document.getElementById('lb-' + id);
+  if (el) el.textContent = count;
+  // Update category count
+  const cat = LAYER_CATALOG[id].category;
+  let catTotal = 0;
+  for (const [lid, def] of Object.entries(LAYER_CATALOG)) {
+    if (def.category === cat) catTotal += featureStore[lid].features.length;
+  }
+  const countEl = document.getElementById('count-' + cat.replace(/\s/g, ''));
+  if (countEl) countEl.textContent = `(${catTotal})`;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+function setLoad(text, detail, pct) {
+  document.getElementById('loadText').textContent = text;
+  document.getElementById('loadDetail').textContent = detail || '';
+  document.getElementById('loadBar').style.width = (pct || 0) + '%';
+}
+
+// ============================================================
+// DATA FETCHERS
+// ============================================================
+
+// --- Overpass helper ---
+async function queryOverpass(query) {
+  const r = await fetch(OVERPASS, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(query) });
+  return r.json();
+}
+function nodeMap(elements) { const m = {}; for (const e of elements) if (e.type === 'node') m[e.id] = [e.lat, e.lon]; return m; }
+function wayCoords(way, nm) { return (way.nodes || []).map(n => nm[n]).filter(Boolean); }
+
+// --- HIFLD ArcGIS REST helper ---
+async function queryHIFLD(service, layerIndex, where = '1=1') {
+  const url = `${HIFLD_BASE}/${service}/FeatureServer/${layerIndex}/query?` +
+    `where=${encodeURIComponent(where)}` +
+    `&geometry=${BBOX.w},${BBOX.s},${BBOX.e},${BBOX.n}` +
+    `&geometryType=esriGeometryEnvelope` +
+    `&inSR=4326&spatialRel=esriSpatialRelIntersects` +
+    `&outFields=*&returnGeometry=true&outSR=4326&f=geojson` +
+    `&resultRecordCount=5000`;
+  try {
+    const r = await fetch(url);
+    const data = await r.json();
+    return data;
+  } catch (e) {
+    console.warn(`HIFLD query failed: ${service}/${layerIndex}`, e);
+    return { type: 'FeatureCollection', features: [] };
+  }
+}
+
+// ============================================================
+// LAYER LOADERS
+// ============================================================
+
+// Helper to add a HIFLD point layer
+function addHIFLDPoints(layerId, geojson) {
+  const def = LAYER_CATALOG[layerId];
+  const group = layerGroups[layerId];
+  const fc = featureStore[layerId];
+
+  if (!geojson || !geojson.features) return;
+
+  for (const f of geojson.features) {
+    if (!f.geometry || !f.geometry.coordinates) continue;
+    const [lon, lat] = f.geometry.coordinates;
+    if (!lat || !lon) continue;
+
+    const props = f.properties || {};
+    const name = props.NAME || props.name || props.FACNAME || props.FACILITY || props.CITY || def.name;
+
+    // Store for export
+    fc.features.push(f);
+
+    const marker = L.circleMarker([lat, lon], {
+      radius: 6, fillColor: def.color, color: '#000', weight: 1, fillOpacity: 0.85
+    });
+
+    // Build popup from all properties
+    let popupHTML = `<div class="popup-title">${name}</div><div class="popup-grid">`;
+    const skipKeys = ['OBJECTID', 'FID', 'Shape', 'SHAPE', 'GlobalID'];
+    let fieldCount = 0;
+    for (const [k, v] of Object.entries(props)) {
+      if (skipKeys.includes(k) || v === null || v === '' || v === 'NOT AVAILABLE' || fieldCount > 14) continue;
+      popupHTML += `<span class="popup-key">${k}</span><span class="popup-val">${v}</span>`;
+      fieldCount++;
+    }
+    popupHTML += `</div><span class="popup-tag" style="background:${def.color}22;color:${def.color}">${def.name} · HIFLD</span>`;
+    marker.bindPopup(popupHTML, { maxWidth: 360 });
+    marker.addTo(group);
+  }
+
+  updateLayerCount(layerId, fc.features.length);
+}
+
+// Helper to add HIFLD line layer
+function addHIFLDLines(layerId, geojson) {
+  const def = LAYER_CATALOG[layerId];
+  const group = layerGroups[layerId];
+  const fc = featureStore[layerId];
+  if (!geojson || !geojson.features) return;
+
+  for (const f of geojson.features) {
+    if (!f.geometry) continue;
+    fc.features.push(f);
+
+    const coords = f.geometry.type === 'MultiLineString'
+      ? f.geometry.coordinates.map(ring => ring.map(c => [c[1], c[0]]))
+      : [f.geometry.coordinates.map(c => [c[1], c[0]])];
+
+    for (const line of coords) {
+      L.polyline(line, { color: def.color, weight: 2, opacity: 0.6 }).addTo(group);
+    }
+  }
+  updateLayerCount(layerId, fc.features.length);
+}
+
+// --- OSM Loaders ---
+async function loadOSMBoundary() {
+  const q = `[out:json][timeout:60];relation["name"="Greenwood County"]["boundary"="administrative"]["admin_level"="6"](${OP_BBOX});out body;>;out skel qt;`;
+  try {
+    const data = await queryOverpass(q);
+    const nm = nodeMap(data.elements);
+    const rels = data.elements.filter(e => e.type === 'relation');
+    const ways = data.elements.filter(e => e.type === 'way');
+    const wm = {}; for (const w of ways) wm[w.id] = w.nodes || [];
+    if (!rels.length) return;
+    const rel = rels[0];
+    const outers = rel.members.filter(m => m.type === 'way' && (m.role === 'outer' || m.role === ''));
+    const segs = [];
+    for (const m of outers) { if (wm[m.ref]) { const c = wm[m.ref].map(n => nm[n]).filter(Boolean); if (c.length) segs.push(c); } }
+    if (!segs.length) return;
+    const ring = [...segs[0]]; const used = new Set([0]);
+    for (let i = 0; i < segs.length; i++) {
+      const last = ring[ring.length - 1];
+      for (let j = 0; j < segs.length; j++) {
+        if (used.has(j)) continue;
+        const s = segs[j];
+        if (Math.abs(s[0][0]-last[0])<0.0001 && Math.abs(s[0][1]-last[1])<0.0001) { ring.push(...s.slice(1)); used.add(j); break; }
+        else if (Math.abs(s[s.length-1][0]-last[0])<0.0001 && Math.abs(s[s.length-1][1]-last[1])<0.0001) { ring.push(...[...s].reverse().slice(1)); used.add(j); break; }
+      }
+    }
+    const poly = L.polygon(ring, { color: '#f59e0b', weight: 3, fillColor: '#f59e0b', fillOpacity: 0.03, dashArray: '8,4' });
+    poly.bindPopup('<div class="popup-title">Greenwood County, SC</div><div class="popup-grid"><span class="popup-key">FIPS</span><span class="popup-val">45047</span><span class="popup-key">Area</span><span class="popup-val">455 sq mi</span><span class="popup-key">Pop</span><span class="popup-val">~69,000</span></div>');
+    poly.addTo(layerGroups.osm_boundary);
+    featureStore.osm_boundary.features.push({ type: 'Feature', properties: { name: 'Greenwood County', FIPS: '45047' }, geometry: { type: 'Polygon', coordinates: [ring.map(c => [c[1], c[0]])] } });
+    updateLayerCount('osm_boundary', 1);
+  } catch (e) { console.warn('Boundary error', e); }
+}
+
+async function loadOSMHighways() {
+  const q = `[out:json][timeout:90];(way["highway"="motorway"](${OP_BBOX});way["highway"="trunk"](${OP_BBOX});way["highway"="motorway_link"](${OP_BBOX});way["highway"="trunk_link"](${OP_BBOX}););out body;>;out skel qt;`;
+  try {
+    const data = await queryOverpass(q);
+    const nm = nodeMap(data.elements);
+    for (const w of data.elements.filter(e => e.type === 'way')) {
+      const coords = wayCoords(w, nm); if (coords.length < 2) continue;
+      const tags = w.tags || {};
+      const name = tags.name || tags.ref || 'Highway';
+      L.polyline(coords, { color: '#ef4444', weight: 4, opacity: 0.85 })
+        .bindPopup(`<div class="popup-title">${name}</div><span class="popup-tag" style="background:#ef444422;color:#ef4444">${tags.highway} · OSM</span>`)
+        .addTo(layerGroups.osm_highways);
+      featureStore.osm_highways.features.push({ type: 'Feature', properties: { name, ref: tags.ref, highway: tags.highway, source: 'OSM' }, geometry: { type: 'LineString', coordinates: coords.map(c => [c[1], c[0]]) } });
+    }
+    updateLayerCount('osm_highways', featureStore.osm_highways.features.length);
+  } catch (e) { console.warn('Highway error', e); }
+}
+
+async function loadOSMRoads() {
+  const q = `[out:json][timeout:90];(way["highway"="primary"](${OP_BBOX});way["highway"="secondary"](${OP_BBOX}););out body;>;out skel qt;`;
+  try {
+    const data = await queryOverpass(q);
+    const nm = nodeMap(data.elements);
+    for (const w of data.elements.filter(e => e.type === 'way')) {
+      const coords = wayCoords(w, nm); if (coords.length < 2) continue;
+      const tags = w.tags || {};
+      const name = tags.name || tags.ref || 'Road';
+      const isPrimary = tags.highway === 'primary';
+      L.polyline(coords, { color: isPrimary ? '#fb923c' : '#f97316', weight: isPrimary ? 2.5 : 1.8, opacity: 0.75 })
+        .bindPopup(`<div class="popup-title">${name}</div><span class="popup-tag" style="background:#fb923c22;color:#fb923c">${tags.highway} · OSM</span>`)
+        .addTo(layerGroups.osm_roads);
+      featureStore.osm_roads.features.push({ type: 'Feature', properties: { name, ref: tags.ref, highway: tags.highway, source: 'OSM' }, geometry: { type: 'LineString', coordinates: coords.map(c => [c[1], c[0]]) } });
+    }
+    updateLayerCount('osm_roads', featureStore.osm_roads.features.length);
+  } catch (e) { console.warn('Roads error', e); }
+}
+
+async function loadOSMWater() {
+  const q = `[out:json][timeout:90];(way["natural"="water"](${OP_BBOX});relation["natural"="water"](${OP_BBOX}););out body;>;out skel qt;`;
+  try {
+    const data = await queryOverpass(q);
+    const nm = nodeMap(data.elements);
+    for (const w of data.elements.filter(e => e.type === 'way')) {
+      const coords = wayCoords(w, nm); if (coords.length < 3) continue;
+      const tags = w.tags || {};
+      const name = tags.name || 'Water Body';
+      L.polygon(coords, { color: '#38bdf8', weight: 1, fillColor: '#0284c7', fillOpacity: 0.35 })
+        .bindPopup(`<div class="popup-title">${name}</div><span class="popup-tag" style="background:#38bdf822;color:#38bdf8">water · OSM</span>`)
+        .addTo(layerGroups.osm_water);
+      featureStore.osm_water.features.push({ type: 'Feature', properties: { name, natural: 'water', source: 'OSM' }, geometry: { type: 'Polygon', coordinates: [coords.map(c => [c[1], c[0]])] } });
+    }
+    updateLayerCount('osm_water', featureStore.osm_water.features.length);
+  } catch (e) { console.warn('Water error', e); }
+}
+
+async function loadOSMWaterways() {
+  const q = `[out:json][timeout:90];(way["waterway"="river"](${OP_BBOX});way["waterway"="stream"](${OP_BBOX}););out body;>;out skel qt;`;
+  try {
+    const data = await queryOverpass(q);
+    const nm = nodeMap(data.elements);
+    for (const w of data.elements.filter(e => e.type === 'way')) {
+      const coords = wayCoords(w, nm); if (coords.length < 2) continue;
+      const tags = w.tags || {};
+      const name = tags.name || tags.waterway;
+      const isRiver = tags.waterway === 'river';
+      L.polyline(coords, { color: '#0ea5e9', weight: isRiver ? 3 : 1.5, opacity: isRiver ? 0.8 : 0.5 })
+        .bindPopup(`<div class="popup-title">${name}</div><span class="popup-tag" style="background:#0ea5e922;color:#0ea5e9">${tags.waterway} · OSM</span>`)
+        .addTo(layerGroups.osm_waterways);
+      featureStore.osm_waterways.features.push({ type: 'Feature', properties: { name, waterway: tags.waterway, source: 'OSM' }, geometry: { type: 'LineString', coordinates: coords.map(c => [c[1], c[0]]) } });
+    }
+    updateLayerCount('osm_waterways', featureStore.osm_waterways.features.length);
+  } catch (e) { console.warn('Waterways error', e); }
+}
+
+async function loadOSMPlaces() {
+  const q = `[out:json][timeout:60];node["place"~"^(city|town|village|hamlet)$"](${OP_BBOX});out body;`;
+  try {
+    const data = await queryOverpass(q);
+    for (const e of data.elements) {
+      const tags = e.tags || {};
+      const name = tags.name || 'Unknown';
+      const sizeMap = { city: 16, town: 13, village: 11, hamlet: 10 };
+      const sz = sizeMap[tags.place] || 10;
+      const icon = L.divIcon({ className: '', html: `<div style="white-space:nowrap;font-family:'DM Sans',sans-serif;font-size:${sz}px;font-weight:${sz>12?700:500};color:#34d399;text-shadow:0 0 8px rgba(0,0,0,0.9),0 0 16px rgba(0,0,0,0.7);text-align:center"><div style="width:6px;height:6px;background:#34d399;border-radius:50%;margin:0 auto 2px;box-shadow:0 0 6px #34d399"></div>${name}</div>`, iconSize: [0, 0] });
+      L.marker([e.lat, e.lon], { icon }).addTo(layerGroups.osm_places);
+      featureStore.osm_places.features.push({ type: 'Feature', properties: { name, place: tags.place, source: 'OSM' }, geometry: { type: 'Point', coordinates: [e.lon, e.lat] } });
+    }
+    updateLayerCount('osm_places', featureStore.osm_places.features.length);
+  } catch (e) { console.warn('Places error', e); }
+}
+
+// ============================================================
+// EXPORT FUNCTIONS
+// ============================================================
+
+function pointInPolygon(point, polygon) {
+  // Ray casting algorithm
+  const [x, y] = point;
+  const coords = polygon.geometry.coordinates[0];
+  let inside = false;
+  for (let i = 0, j = coords.length - 1; i < coords.length; j = i++) {
+    const [xi, yi] = coords[i];
+    const [xj, yj] = coords[j];
+    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+
+function featureInAOI(feature, aoi) {
+  if (!aoi) return true;
+  const geom = feature.geometry;
+  if (geom.type === 'Point') {
+    return pointInPolygon(geom.coordinates, aoi);
+  } else if (geom.type === 'LineString') {
+    return geom.coordinates.some(c => pointInPolygon(c, aoi));
+  } else if (geom.type === 'Polygon' || geom.type === 'MultiPolygon') {
+    const coords = geom.type === 'Polygon' ? geom.coordinates[0] : geom.coordinates[0][0];
+    return coords.some(c => pointInPolygon(c, aoi));
+  }
+  return false;
+}
+
+function exportGeoJSON(aoiOnly) {
+  const allFeatures = [];
+  for (const [id, fc] of Object.entries(featureStore)) {
+    if (!layerEnabled[id]) continue;
+    for (const f of fc.features) {
+      const enriched = JSON.parse(JSON.stringify(f));
+      enriched.properties._layer = LAYER_CATALOG[id].name;
+      enriched.properties._category = LAYER_CATALOG[id].category;
+      enriched.properties._source = LAYER_CATALOG[id].source === 'hifld' ? 'HIFLD' : 'OSM';
+      if (aoiOnly && currentAOI) {
+        if (featureInAOI(enriched, currentAOI)) allFeatures.push(enriched);
+      } else {
+        allFeatures.push(enriched);
+      }
+    }
+  }
+
+  if (allFeatures.length === 0) {
+    showToast('No features to export');
+    return;
+  }
+
+  const geojson = {
+    type: 'FeatureCollection',
+    name: 'Greenwood_County_SC_HIFLD',
+    crs: { type: 'name', properties: { name: 'urn:ogc:def:crs:OGC:1.3:CRS84' } },
+    features: allFeatures
+  };
+
+  const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: 'application/geo+json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const ts = new Date().toISOString().slice(0,19).replace(/[:-]/g,'');
+  a.href = url;
+  a.download = `greenwood_county_${aoiOnly ? 'aoi_clip' : 'full'}_${ts}.geojson`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast(`Exported ${allFeatures.length} features as GeoJSON`);
+}
+
+function exportGeoPackage() {
+  // KML export as alternative
+  const allFeatures = [];
+  for (const [id, fc] of Object.entries(featureStore)) {
+    if (!layerEnabled[id]) continue;
+    for (const f of fc.features) {
+      if (currentAOI && !featureInAOI(f, currentAOI)) continue;
+      allFeatures.push({ ...f, _layer: LAYER_CATALOG[id].name });
+    }
+  }
+  if (!allFeatures.length) { showToast('No features to export'); return; }
+
+  let kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n<Document>\n<name>Greenwood County SC - HIFLD</name>\n`;
+  for (const f of allFeatures) {
+    const name = f.properties.NAME || f.properties.name || f._layer || 'Feature';
+    const geom = f.geometry;
+    kml += `<Placemark><name>${name.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</name><description>${f._layer || ''}</description>`;
+    if (geom.type === 'Point') {
+      kml += `<Point><coordinates>${geom.coordinates[0]},${geom.coordinates[1]},0</coordinates></Point>`;
+    } else if (geom.type === 'LineString') {
+      kml += `<LineString><coordinates>${geom.coordinates.map(c => `${c[0]},${c[1]},0`).join(' ')}</coordinates></LineString>`;
+    } else if (geom.type === 'Polygon') {
+      kml += `<Polygon><outerBoundaryIs><LinearRing><coordinates>${geom.coordinates[0].map(c => `${c[0]},${c[1]},0`).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon>`;
+    }
+    kml += `</Placemark>\n`;
+  }
+  kml += `</Document>\n</kml>`;
+
+  const blob = new Blob([kml], { type: 'application/vnd.google-earth.kml+xml' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const ts = new Date().toISOString().slice(0,19).replace(/[:-]/g,'');
+  a.href = url;
+  a.download = `greenwood_county_${ts}.kml`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast(`Exported ${allFeatures.length} features as KML`);
+}
+
+// ============================================================
+// MAIN LOAD SEQUENCE
+// ============================================================
+async function loadAll() {
+  buildLayerUI();
+  const steps = [
+    { fn: loadOSMBoundary, label: 'County boundary', detail: 'OSM Overpass' },
+    { fn: loadOSMHighways, label: 'Highways', detail: 'OSM Motorway/Trunk' },
+    { fn: loadOSMRoads, label: 'Major roads', detail: 'OSM Primary/Secondary' },
+    { fn: loadOSMWater, label: 'Water bodies', detail: 'OSM Lakes/Reservoirs' },
+    { fn: loadOSMWaterways, label: 'Waterways', detail: 'OSM Rivers/Streams' },
+    { fn: loadOSMPlaces, label: 'Towns & places', detail: 'OSM Places' },
+  ];
+
+  // HIFLD layers
+  const hifldLayers = Object.entries(LAYER_CATALOG).filter(([, d]) => d.source === 'hifld');
+  for (const [id, def] of hifldLayers) {
+    steps.push({
+      fn: async () => {
+        const gj = await queryHIFLD(def.service, def.layerIndex);
+        if (def.type === 'point') addHIFLDPoints(id, gj);
+        else if (def.type === 'line') addHIFLDLines(id, gj);
+      },
+      label: def.name,
+      detail: `HIFLD ${def.service}/${def.layerIndex}`
+    });
+  }
+
+  for (let i = 0; i < steps.length; i++) {
+    setLoad(`Loading ${steps[i].label}...`, steps[i].detail, Math.round((i / steps.length) * 100));
+    try { await steps[i].fn(); } catch (e) { console.warn(`Error loading ${steps[i].label}`, e); }
+    updateStats();
+  }
+
+  setLoad('Map Ready', `${document.getElementById('sFeatures').textContent} features loaded`, 100);
+  setTimeout(() => document.getElementById('loading').classList.add('hidden'), 600);
+}
+
+loadAll();
+</script>
+</body>
+</html>
